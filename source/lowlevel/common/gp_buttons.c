@@ -40,3 +40,10 @@ u16 gp_getButton() {
    
   return back;
 }
+
+void gp_pollButtons(GPButtonState *state) {
+   u16 held = gp_getButton();
+   state->pressed = held & ~state->held;
+   state->released = state->held & ~held;
+   state->held = held;
+}

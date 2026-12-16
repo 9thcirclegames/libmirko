@@ -76,7 +76,7 @@ static void TIMER4IRQ(void) {
      rTCON = BITSET(rTCON,20); // timer4 on
 }
 
-static int initsound=1;
+static int mixer_running;
 void gp_startSoundmixer( int finetuning ) {
    int pclk;
    pclk = gp_getPCLK();
@@ -87,27 +87,30 @@ void gp_startSoundmixer( int finetuning ) {
    else
    pclk/= 51;  // 51Hz timer, tested 33 66 133 Mhz
 
+   gp_stopSoundmixer();
    SAMPLE.play=0;
-   if (initsound) {
-      gp_initSound(22050,16,SEGMENTSIZE*2);
-      initsound=0;
-   }
+   gp_initSound(22050,16,SEGMENTSIZE*2);
    gp_disableIRQ();
    rTCFG0 |= (0xFF<<8);   // Presacler for timer 2,3,4 = 256
-   rTCFG1 |= (0x03<<16);  // timer4  1/16
+   rTCFG1 = (rTCFG1 & ~(0x0F<<16)) | (0x03<<16);  // timer4  1/16
    rTCNTB4 = (long)pclk;
-   rTCON  = (0x1<<22) | (0x1<<20); // start timer4, auto reload
+   rTCON = (rTCON & ~(0x7<<20)) | (0x1<<21); // load timer4 count before starting
    gp_installSWIIRQ(14,TIMER4IRQ);
+   rTCON = (rTCON & ~(0x1<<21)) | (0x1<<22) | (0x1<<20); // start timer4, auto reload
+   mixer_running=1;
    gp_enableIRQ();
 }
 
 //static
 void gp_stopSoundmixer() {
+    if (!mixer_running) return;
     gp_disableIRQ();
     rTCON = BITCLEAR(rTCON,20); // timer4 off
     gp_removeSWIIRQ(14,TIMER4IRQ);
-    gp_enableIRQ();
+    mixer_running=0;
+    gp_stopSound();
     gp_clearRingbuffer();
+    gp_enableIRQ();
 }
 
 void gp_startModfile(unsigned char *mod) {

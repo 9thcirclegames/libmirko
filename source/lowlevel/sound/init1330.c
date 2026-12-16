@@ -36,12 +36,15 @@
 #define FSMASK 0x7fffffff
 #define FS384  0x80000000
 
-static enum _busmode { iisbus=0, msbbus=0x4 };
-static enum _fsmode  { fs512 =0, fs384, fs256 };
+enum _busmode { iisbus=0, msbbus=0x4 };
+enum _fsmode  { fs512 =0, fs384, fs256 };
+static int sound_rate;
 
 static
 void _WrL3Data(unsigned char data,int halt) {
-    signed long i,j;
+    signed long i;
+    // The codec requires these delays between GPIO changes even at -O3.
+    volatile signed long j;
 
     if(halt) {
 
@@ -86,7 +89,8 @@ void _WrL3Data(unsigned char data,int halt) {
 
 static
 void _WrL3Addr(unsigned char data) {
-    signed long i,j;
+    signed long i;
+    volatile signed long j;
 
     rPEDAT = rPEDAT & ~L3_MASK;       //L3D=L/L3M=L(in address mode)/L3C=L
     rPEDAT |= L3C;                    //L3C=H
@@ -129,12 +133,12 @@ static
 unsigned long calcRate( long pclk_, long rate_ ) {
         long fs256 = pclk_ / 256;
         long fs384 = pclk_ / 384;
-        long fs256min = 0xffff;
-        long fs384min = 0xffff;
+        long fs256min = abs_(rate_ - fs256);
+        long fs384min = abs_(rate_ - fs384);
         long t;
         int n;
-        int ps256 = -1;
-        int ps384 = -1;
+        int ps256 = 0;
+        int ps384 = 0;
         int ret;
 
         for (n = 0; n < 32; n++) {
@@ -215,6 +219,7 @@ int InitIIS(int bus,int freq,int bit) {
     //prescale = calcRate(bus,freq);
     rIISPSR=(prescale<<5)|(prescale<<0);
     rIISCON |=0x1; // iis enable
+    sound_rate = bus / ((sysfs ? 384 : 256) * (prescale + 1));
 
     if (sysfs == 0) sysfs=fs256;
     else            sysfs=fs384;
@@ -271,12 +276,16 @@ void GpPcmPlay(unsigned short* src, int size, int rep, int bit) {
     rDMASKTRIG2=(0<<2)+(1<<1)+0;    //no-stop, DMA2 channel on, no-sw trigger
 }
 
-static
-void GpPcmStop(void) {
+void gp_stopSound(void) {
          rIISCON=0x0;        /* IIS stop */
          rDMASKTRIG2=(1<<2); /* DMA2 stop */
          rIISFIFCON=0x0;     /* for FIFO flush */
          rDMASKTRIG2=(1<<2)+(0<<1)+0; // STOP DMA2, DMACHANNEL2 is turned off
+         sound_rate=0;
+}
+
+int gp_getSoundRate(void) {
+    return sound_rate;
 }
 
 static
@@ -287,8 +296,8 @@ u32 gp_getSamplepos() {
 /*            ----------- Global Sound Mixing Part  -----------                */
 
 // SAMPLEBUFFER0 is defined in gp32.h, it must be big enought to hold
-// BSIZE uncached memory for the ringbuffer ( 8kb maximmum )
-static int       BSIZE=1920*2;     // size of ringbuffer in Bytes, maximum is 16kb
+// BSIZE uncached memory for the ringbuffer
+static int       BSIZE=1920*2;     // size of ringbuffer in Bytes
 static int SEGMENTSIZE=1920;       // size of one segment in bytes
 
 void gp_clearRingbuffer() {
@@ -302,10 +311,13 @@ void gp_clearRingbuffer() {
 // One segement is BSIZE/2
 void gp_initSound( int freq, int bit, int ringsize) {
      int sysfs=0;
+     const int ring_limit = SAMPLEBUFFER1 - SAMPLEBUFFER0;
+     gp_stopSound();
+     if (freq <= 0 || ringsize < 4) return;
      if (bit == 8) bit=0; else bit=1;
-     if (ringsize > 1024*16) ringsize = 1024*16;
+     if (ringsize > ring_limit) ringsize = ring_limit;
+     ringsize &= ~3;
      BSIZE = ringsize; SEGMENTSIZE = ringsize/2;
-     GpPcmStop();
      sysfs=InitIIS (gp_getPCLK(),freq,bit);
      Init1330( sysfs, iisbus,0);
      gp_clearRingbuffer();

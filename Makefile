@@ -51,7 +51,7 @@ export	LIBMIRKOFILES	:=	gp_chatboard.o \
 				gp_arm.o gp_buttons.o gp_cpuspeed.o gp_grafik.o gp_irq.o gp_memory.o gp_timer.o \
 				gp_8x8font.o gp_setfont.o \
 				gp_line.o gp_sprite.o gp_tiled.o \
-				mixermod.o modplayer.o \
+				init1330.o mixermod.o modplayer.o \
 				gp_filesys.o \
 				smf_buf.o smf_conf.o smf_fat.o smf_io.o \
 				smf_lpt.o smf_uni.o

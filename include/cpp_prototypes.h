@@ -15,6 +15,14 @@ extern "C" {
         // gp_buttons.c
         void gp_initButton();
         u16  gp_getButton();
+        typedef struct {
+            u16 held;
+            u16 pressed;
+            u16 released;
+        } GPButtonState;
+        // After gp_initButton, poll with a zero-initialized state kept between calls.
+        // Edges compare consecutive samples; held keys do not repeat.
+        void gp_pollButtons(GPButtonState *state);
 
         // gp_cpuspeed.c
         int  gp_getPCLK();
@@ -48,6 +56,10 @@ extern "C" {
         u32  gp_getRTC();
         void gp_initRTC();
         void gp_clearRTC();
+        // Elapsed milliseconds from gp_initRTC (0 before init), in 1/64 s steps.
+        // Not reset by gp_clearRTC. Use unsigned differences across wrap.
+        // Long IRQ masks can lose ticks; this is not a wall clock.
+        u32  gp_getTicksMs(void);
 
         // gp_chatboard.c
         int gp_initChatboard();
@@ -82,7 +94,14 @@ extern "C" {
 
         // gp_sound.c
         void gp_clearRingbuffer();
+        // Direct PCM. Set the CPU clock first and stop the mixer, if running.
+        // freq is in Hz; bit is 8 or 16; ringsize is in bytes (4 to 8192, rounded down to a multiple of 4).
+        // A nonpositive freq or ringsize below 4 stops output without restarting it.
         void gp_initSound(int freq, int bit, int ringsize);
+        // For direct PCM use; use gp_stopSoundmixer if the mixer is running.
+        void gp_stopSound(void);
+        // Configured PCM rate in Hz (0 when stopped). Stop before changing the CPU clock.
+        int  gp_getSoundRate(void);
         void gp_addRingsegment(u16 *add_buffer);
 	void gp_addSample(u16 *data, u16 freq, u16 stereo, u8 volume, u32 size);
 	void gp_pauseModfile();

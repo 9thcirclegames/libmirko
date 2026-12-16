@@ -29,10 +29,16 @@
 
 static char in_use=0;
 volatile u32 rGLOBALCOUNTER;
+static volatile u32 elapsed_ms;
+static u8 fraction;
 
 static void RTCInt(void) __attribute__ ((interrupt ("IRQ")));
 static void RTCInt(void) {
    rGLOBALCOUNTER++;
+   // TICINT=0x81 gives 2/128 s (15 + 5/8 ms) per IRQ, S3C2400 manual §17.
+   fraction += 5;
+   elapsed_ms += 15 + (fraction >> 3);
+   fraction &= 7;
 }
 
 static
@@ -76,4 +82,8 @@ void gp_initRTC() {
 
 void gp_clearRTC() {
    rGLOBALCOUNTER=0;
+}
+
+u32 gp_getTicksMs(void) {
+   return elapsed_ms;
 }
